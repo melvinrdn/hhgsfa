@@ -1,20 +1,15 @@
 # hhgsfa
 
-hhgsfa computes how a single atom emits high-order harmonics. It has two models. The strong-field approximation (SFA)
-integrates the electron motion in any laser field. The analytic model gives the phase of each electron path in closed
-form. Both return the harmonic dipole in the same form, so they can be swapped or compared.
+High-order harmonic generation by a single atom, with three models called the same way.
 
 ```python
 import numpy as np
-from hhgsfa import analytic, sfa
+from hhgsfa import SFA, Analytic, SaddlePoint
 
-I = np.linspace(0.8e18, 2.4e18, 200)  # intensity [W/m²]
-d_sfa = sfa.harmonic_dipole(I, 21, "Ar", 1030e-9)  # harmonic 21 in argon at 1030 nm
-d_analytic = analytic.harmonic_dipole(I, 21, ("1", "2"), "Ar", 1030e-9)  # short and long paths
+I = np.linspace(0.8e18, 2.4e18, 200)  # W/m²
+for model in (SFA("Ar", 1030e-9), SaddlePoint("Ar", 1030e-9), Analytic("Ar", 1030e-9)):
+    d = model.harmonic_dipole(I, 21)
 ```
-
-Start with the [quickstart](quickstart.md). The SFA is checked against
-[StrongFieldApproximation.jl](https://github.com/jagot/StrongFieldApproximation.jl) in the [benchmark](benchmark.md).
 
 ```{toctree}
 :maxdepth: 2

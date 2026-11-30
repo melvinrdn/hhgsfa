@@ -1,4 +1,4 @@
-"""Benchmark hhgsfa.sfa against StrongFieldApproximation.jl (S. Carlström) on identical fields.
+"""Benchmark hhgsfa.SFA against StrongFieldApproximation.jl (S. Carlström) on identical fields.
 
 Julia builds each pulse (ElectricFields.jl, truncated Gaussian on the vector potential) and computes its dipole, hhgsfa
 runs on the same sampled field. Argon, 1030 nm. Figures go to docs/_static/benchmark, tables to
@@ -24,7 +24,8 @@ import numba
 import numpy as np
 from scipy.constants import c
 
-from hhgsfa import sfa
+from hhgsfa import SFA, harmonic, sfa
+from hhgsfa.model import AU_EFIELD, AU_TIME
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -58,7 +59,7 @@ def ours(t, E, window, backend="numba", threads=THREADS):
     njit, sfa.njit = sfa.njit, (sfa.njit if backend == "numba" else None)
     try:
         start = time.perf_counter()
-        D = sfa.dipole(t, E, "Ar", 1030e-9, first_return=window == "first")
+        D = SFA("Ar", 1030e-9, first_return=window == "first").dipole(t, E)
         return D, time.perf_counter() - start
     finally:
         sfa.njit = njit
@@ -77,7 +78,7 @@ def main():
     res = {}
     for i, _, _, _, w in CASES:
         jl = np.load(out / f"{i}.npz")
-        t, E = jl["t"] * sfa.AU_TIME, jl["F"] * sfa.AU_EFIELD
+        t, E = jl["t"] * AU_TIME, jl["F"] * AU_EFIELD
         D, tn = ours(t, E, w)
         r = {"t": t, "D": D, "D_jl": jl["d"], "time_jl": float(jl["time"]), "time_numba": tn, "N": len(t)}
         if not i.startswith("scan"):
@@ -87,7 +88,7 @@ def main():
     sign = np.sign(np.dot(res["phys_all"]["D"], res["phys_all"]["D_jl"]))  # dipole sign convention of each code
     for r in res.values():
         r["D_jl"] = sign * r["D_jl"]
-        r["S"], r["S_jl"] = (sfa.harmonic(r["t"], r[k], ODD, 1030e-9) for k in ("D", "D_jl"))
+        r["S"], r["S_jl"] = (harmonic(r["t"], r[k], ODD, 1030e-9) for k in ("D", "D_jl"))
 
     FIGS.mkdir(parents=True, exist_ok=True)
     lines = [f"Julia compile time {float(np.load(out / 'compile.npz')['time']):.1f} s (excluded below).\n"]
@@ -166,7 +167,7 @@ def physics(res):
     for w in ("first", "all"):
         r = res[f"phys_{w}"]
         for code, key in (("hhgsfa", "D"), ("julia", "D_jl")):
-            a = np.abs(sfa.harmonic(r["t"], r[key], np.arange(16, 43), 1030e-9))
+            a = np.abs(harmonic(r["t"], r[key], np.arange(16, 43), 1030e-9))
             contrast = [min(a[q - 16] / a[q - 17], a[q - 16] / a[q - 15]) for q in (17, 19, 21, 31, 41)]
             lines.append(f"| {WINDOW[w]} | {code} | " + " | ".join(f"{x:.1f}" for x in contrast) + " |")
     caption = "Amplitude of each harmonic over the larger of its two even neighbors.\n"
@@ -199,7 +200,7 @@ def scan(res):
     fig, ax = plt.subplots(2, 3, figsize=(12, 6), sharex=True)
     for col, q in enumerate((17, 21, 31)):
         for code, key in (("hhgsfa", "D"), ("julia", "D_jl")):
-            S = np.array([sfa.harmonic(r["t"], r[key], q, 1030e-9) for r in rows])
+            S = np.array([harmonic(r["t"], r[key], q, 1030e-9) for r in rows])
             ax[0, col].semilogy(SCAN / 1e14, np.abs(S), **STYLE[code], label=code)
             ax[1, col].plot(SCAN / 1e14, np.unwrap(np.angle(S)), **STYLE[code], label=code)
         ax[0, col].set(title=f"H{q}, 30 fs, first return", ylabel="|S(qω)| [arb. u.]")

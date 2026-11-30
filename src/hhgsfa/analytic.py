@@ -1,187 +1,136 @@
-"""Analytic dipole phase of each quantum path.
+"""Analytic dipole phase of each quantum path."""
 
-φ_j(I) = a_j·I + b_j/I·(qω − Ip/ℏ)², trajectories '1'..'6' (odd short, even long, returns 1 to 3), after Guo et al.,
-J. Phys. B 51, 034006 (2018) and Wikmark et al., PNAS 116, 4779 (2019), who write α and γ for a and b.
-"""
-
-import warnings
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.constants import (
-    c as C_0,
-    e as E_CHARGE,
-    epsilon_0 as EPS_0,
-    fine_structure as ALPHA_FS,
-    hbar as HBAR,
-    m_e as M_E,
-    physical_constants as _pc,
-)
+from scipy.constants import c as C_0, e as E_CHARGE, fine_structure as ALPHA_FS, hbar as HBAR, m_e as M_E
 
-from .sfa import IP_AU
+from .model import PATHS, Model, QuantumPaths, _check_paths, _grid
 
-AU_ENERGY = _pc["atomic unit of energy"][0]
-
-# trajectory: (c_a, c_b, c_up); Ip + c_up·Up is the classical cutoff of its return (1st, 2nd, 3rd)
-_TRAJECTORIES = {
-    "1": (0.0, 1.4 / 3.17, 3.17),
-    "2": (1.0, -1.2 / 3.17, 3.17),
-    "3": (1.0, 1.0 / 1.54, 1.54),
-    "4": (1.4, -1.0 / 1.54, 1.54),
-    "5": (1.4, 1.10 / 2.40, 2.40),
-    "6": (2.0, -1.10 / 2.40, 2.40),
+# (c_a, c_b, c_up)
+_COEFFICIENTS = {
+    "short": (0.0, 1.4 / 3.17, 3.17),
+    "long": (1.0, -1.2 / 3.17, 3.17),
+    "short2": (1.0, 1.0 / 1.54, 1.54),
+    "long2": (1.4, -1.0 / 1.54, 1.54),
+    "short3": (1.4, 1.10 / 2.40, 2.40),
+    "long3": (2.0, -1.10 / 2.40, 2.40),
 }
 
 
-def _terms(q: int, trajectory: str, gas: str, wavelength: float) -> tuple[float, float, float]:
-    """a_j [rad m²/W], b_j·(qω − Ip/ℏ)² [rad W/m²] and the cutoff intensity [W/m²], NaN below threshold."""
-    c_a, c_b, c_up = _TRAJECTORIES[trajectory]
-    omega0 = 2 * np.pi * C_0 / wavelength
-    up_per_intensity = E_CHARGE**2 / (2 * EPS_0 * C_0 * M_E * omega0**2)  # Up [J] per W/m²
-    excess = q * HBAR * omega0 - IP_AU[gas] * AU_ENERGY  # qħω − Ip [J]
-    a = -c_a / (2 * np.pi) * ALPHA_FS * wavelength**3 / (M_E * C_0**3)
-    b = c_b / 2 * C_0 * M_E / (ALPHA_FS * wavelength) * (excess / HBAR) ** 2
-    if excess <= 0:
-        warnings.warn(
-            f"H{q} is below the ionization potential of {gas} at {wavelength * 1e9:.0f} nm, the analytic phase is NaN",
-            stacklevel=3,
-        )
-        return a, b, np.nan
-    return a, b, excess / (c_up * up_per_intensity)
+class AnalyticPath(NamedTuple):
+    """One path of `Analytic.quantum_paths`.
 
-
-def cutoff_intensity(q: int, trajectory: str, gas: str, wavelength: float) -> float:
-    """Cutoff intensity of a trajectory, where qħω = Ip + c_up·Up.
-
-    Parameters
+    Attributes
     ----------
-    q : int
-        Harmonic order.
-    trajectory : {"1", "2", "3", "4", "5", "6"}
-        Quantum path, odd short and even long, returns 1 to 3.
-    gas : {"He", "Ne", "Ar", "Kr", "Xe"}
-        Target gas, sets the ionization potential.
-    wavelength : float
-        Central wavelength of the driver [m].
-
-    Returns
-    -------
-    float
-        Cutoff intensity [W/m²], NaN below threshold.
-
-    Warns
-    -----
-    UserWarning
-        If the harmonic is below threshold (qħω ≤ Ip).
+    d : ndarray
+        Dipole of the path [arb. u.].
+    phase : ndarray
+        φ_j [rad], NaN below the cutoff intensity.
+    phase_slope : ndarray
+        ∂φ_j/∂I [rad m²/W], NaN below the cutoff intensity.
     """
-    return _terms(q, trajectory, gas, wavelength)[2]
+
+    d: np.ndarray
+    phase: np.ndarray
+    phase_slope: np.ndarray
 
 
-def dipole_phase(I: ArrayLike, q: int, trajectory: str, gas: str, wavelength: float) -> np.ndarray:
-    """Dipole phase φ_j(I) = a_j·I + b_j/I·(qω − Ip/ℏ)² of a trajectory.
+class Analytic(Model):
+    """Analytic dipole phase φ_j(I) = a_j·I + b_j/I·(qω − Ip/ℏ)² of each path [1, 2].
 
-    Parameters
-    ----------
-    I : array_like
-        Intensity [W/m²].
-    q : int
-        Harmonic order.
-    trajectory : {"1", "2", "3", "4", "5", "6"}
-        Quantum path, odd short and even long, returns 1 to 3.
-    gas : {"He", "Ne", "Ar", "Kr", "Xe"}
-        Target gas, sets the ionization potential.
-    wavelength : float
-        Central wavelength of the driver [m].
-
-    Returns
-    -------
-    ndarray
-        Phase [rad], NaN below the cutoff intensity.
-
-    Warns
-    -----
-    UserWarning
-        If the harmonic is below threshold (qħω ≤ Ip).
-    """
-    a, b, I_cut = _terms(q, trajectory, gas, wavelength)
-    I = np.where(np.asarray(I, dtype=float) >= I_cut, I, np.nan)
-    return a * I + b / I
-
-
-def d_dipole_phase_dI(I: ArrayLike, q: int, trajectory: str, gas: str, wavelength: float) -> np.ndarray:
-    """Local slope α_j = ∂φ_j/∂I = a_j − b_j/I²·(qω − Ip/ℏ)² of the dipole phase of a trajectory.
+    d_q = I^(q_eff/2)·Σ_j w_j·exp(iφ_j), each phase frozen below its cutoff intensity. Arbitrary units.
 
     Parameters
     ----------
-    I : array_like
-        Intensity [W/m²].
-    q : int
-        Harmonic order.
-    trajectory : {"1", "2", "3", "4", "5", "6"}
-        Quantum path, odd short and even long, returns 1 to 3.
     gas : {"He", "Ne", "Ar", "Kr", "Xe"}
-        Target gas, sets the ionization potential.
     wavelength : float
-        Central wavelength of the driver [m].
-
-    Returns
-    -------
-    ndarray
-        α_j [rad m²/W], NaN below the cutoff intensity.
-
-    Warns
-    -----
-    UserWarning
-        If the harmonic is below threshold (qħω ≤ Ip).
-    """
-    a, b, I_cut = _terms(q, trajectory, gas, wavelength)
-    I = np.where(np.asarray(I, dtype=float) >= I_cut, I, np.nan)
-    return a - b / I**2
-
-
-def harmonic_dipole(
-    I: ArrayLike,
-    q: int,
-    trajectories: tuple[str, ...],
-    gas: str,
-    wavelength: float,
-    weights: dict[str, float] | None = None,
-    q_eff: float = 4,
-) -> np.ndarray:
-    """Harmonic dipole d_q(I) = I^(q_eff/2)·Σ_j w_j·exp(iφ_j(I)) of the chosen trajectories.
-
-    Each phase is frozen at its cutoff value below its cutoff intensity.
-
-    Parameters
-    ----------
-    I : array_like
-        Intensity [W/m²].
-    q : int
-        Harmonic order.
-    trajectories : tuple of str
-        Quantum paths summed coherently, e.g. ("1", "2") for the short and long paths of the first return.
-    gas : {"He", "Ne", "Ar", "Kr", "Xe"}
-        Target gas, sets the ionization potential.
-    wavelength : float
-        Central wavelength of the driver [m].
+        Driver wavelength [m].
+    paths : tuple of {"short", "long", "short2", "long2", "short3", "long3"}, default ("short", "long")
+        Paths computed and summed, of the returns 1 to 3.
     weights : dict of str to float, optional
-        Amplitude w_j of each trajectory, 1 for those not given.
+        Amplitude w_j of each path, default 1.
     q_eff : float, default 4
-        Intensity-scaling exponent of the harmonic yield, ``|d|² ∝ I^q_eff``.
+        Yield exponent, ``|d|² ∝ I^q_eff``.
 
-    Returns
-    -------
-    ndarray
-        Complex d_q at each intensity.
-
-    Warns
-    -----
-    UserWarning
-        If the harmonic is below threshold (qħω ≤ Ip).
+    References
+    ----------
+    .. [1] C. Guo et al., J. Phys. B 51, 034006 (2018).
+    .. [2] H. Wikmark et al., PNAS 116, 4779 (2019).
     """
-    I, weights = np.asarray(I, dtype=float), weights or {}
-    return I ** (q_eff / 2) * sum(
-        weights.get(name, 1.0)
-        * np.exp(1j * dipole_phase(np.maximum(I, cutoff_intensity(q, name, gas, wavelength)), q, name, gas, wavelength))
-        for name in trajectories
-    )
+
+    def __init__(
+        self,
+        gas: str,
+        wavelength: float,
+        paths: tuple[str, ...] = ("short", "long"),
+        weights: dict[str, float] | None = None,
+        q_eff: float = 4,
+    ):
+        super().__init__(gas, wavelength)
+        self.paths = _check_paths(paths, PATHS)
+        self.weights = dict(weights or {})
+        if self.weights:
+            _check_paths(self.weights, PATHS)
+        self.q_eff = q_eff
+
+    def harmonic_dipole(self, I: ArrayLike, q: ArrayLike) -> np.ndarray:
+        """Harmonic dipole d_q [arb. u.], the sum of the paths.
+
+        Parameters
+        ----------
+        I : array_like
+            Intensity [W/m²].
+        q : array_like
+            Harmonic orders.
+
+        Returns
+        -------
+        ndarray
+            Complex, shape I.shape + q.shape.
+        """
+        self._below_threshold(q)
+        return self._paths(I, q).d
+
+    def quantum_paths(self, I: ArrayLike, q: ArrayLike) -> QuantumPaths:
+        """`AnalyticPath` of each path.
+
+        Parameters
+        ----------
+        I : array_like
+            Intensity [W/m²].
+        q : array_like
+            Harmonic orders.
+
+        Returns
+        -------
+        QuantumPaths
+            Arrays of shape I.shape + q.shape.
+        """
+        self._below_threshold(q)
+        return self._paths(I, q)
+
+    def cutoff_intensity(self, q: ArrayLike, path: str = "short") -> np.ndarray:
+        """Intensity [W/m²] at which q is the cutoff of `path`, NaN below threshold."""
+        return self._coefficients(np.asarray(q, dtype=float), _check_paths(path, PATHS)[0])[2]
+
+    def _coefficients(self, q, path):
+        c_a, c_b, c_up = _COEFFICIENTS[path]
+        excess = (q * self.photon_energy - self.ionization_potential) * E_CHARGE
+        a = -c_a / (2 * np.pi) * ALPHA_FS * self.wavelength**3 / (M_E * C_0**3)
+        b = c_b / 2 * C_0 * M_E / (ALPHA_FS * self.wavelength) * (excess / HBAR) ** 2
+        up = self.ponderomotive_energy(1.0) * E_CHARGE
+        return a, b, np.where(excess > 0, excess / (c_up * up), np.nan)
+
+    def _paths(self, I, q):
+        I, q = _grid(I, q)
+        out = QuantumPaths()
+        for path in self.paths:
+            a, b, I_cut = self._coefficients(q, path)
+            with np.errstate(invalid="ignore"):
+                above = np.where(I >= I_cut, I, np.nan)
+                frozen = np.maximum(I, I_cut)
+            d = self.weights.get(path, 1.0) * I ** (self.q_eff / 2) * np.exp(1j * (a * frozen + b / frozen))
+            out[path] = AnalyticPath(d, a * above + b / above, a - b / above**2)
+        return out

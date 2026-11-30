@@ -1,15 +1,39 @@
 # API reference
 
-## hhgsfa.sfa
+## Models
 
 ```{eval-rst}
-.. automodule:: hhgsfa.sfa
-   :members: dipole, dipole_spectrum, harmonic, harmonic_dipole
+.. autoclass:: hhgsfa.SFA
+   :members: dipole, harmonic_dipole
+
+.. autoclass:: hhgsfa.SaddlePoint
+   :members: harmonic_dipole, quantum_paths
+
+.. autoclass:: hhgsfa.Analytic
+   :members: harmonic_dipole, quantum_paths, cutoff_intensity
 ```
 
-## hhgsfa.analytic
+## Shared by every model
 
 ```{eval-rst}
-.. automodule:: hhgsfa.analytic
-   :members: cutoff_intensity, dipole_phase, d_dipole_phase_dI, harmonic_dipole
+.. autoclass:: hhgsfa.Model
+   :members: ionization_potential, photon_energy, ponderomotive_energy, cutoff_energy, cutoff_order, cutoff_intensity
+```
+
+## Results of each path
+
+```{eval-rst}
+.. autoclass:: hhgsfa.QuantumPaths
+
+.. autoclass:: hhgsfa.QuantumOrbit
+
+.. autoclass:: hhgsfa.AnalyticPath
+```
+
+## Spectrum of a dipole
+
+```{eval-rst}
+.. autofunction:: hhgsfa.spectrum
+
+.. autofunction:: hhgsfa.harmonic
 ```
