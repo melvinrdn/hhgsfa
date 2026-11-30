@@ -3,20 +3,13 @@
 from typing import NamedTuple
 
 import numpy as np
-from numpy.typing import ArrayLike
 from scipy.constants import c as C_0, epsilon_0 as EPS_0, hbar as HBAR
 from scipy.integrate import trapezoid
 from scipy.optimize import brentq
 
+from . import _kernels
+from ._kernels import _field_integrals
 from .model import AU_EFIELD, AU_TIME, IP_AU, Model, QuantumPaths, _check_paths, _grid
-from .sfa import _integrand
-
-try:
-    from numba import njit, prange
-
-    from .sfa import _integrand_nb
-except ImportError:
-    njit = None
 
 
 class QuantumOrbit(NamedTuple):
@@ -36,19 +29,6 @@ class QuantumOrbit(NamedTuple):
     t_ion: np.ndarray
     t_rec: np.ndarray
     S: np.ndarray
-
-
-def _field_integrals(tr, ti, E0, w):
-    A0 = E0 / w
-    s_i, c_i, s_r, c_r = np.sin(w * ti), np.cos(w * ti), np.sin(w * tr), np.cos(w * tr)
-    return (
-        -A0 * s_i,
-        -A0 * s_r,
-        A0 / w * (c_r - c_i),
-        A0**2 * ((tr - ti) / 2 - (s_r * c_r - s_i * c_i) / (2 * w)),
-        E0 * c_i,
-        E0 * c_r,
-    )
 
 
 def _newton(tr, ti, k, kappa, E0, w):
@@ -86,38 +66,6 @@ def _action(tr, ti, E0, w, Ip):
     return Ip * (tr - ti) + 0.5 * (intAsq - intA * intA / (tr - ti))
 
 
-def _orbit(tr, ti, E0, w, Ip):
-    A_i, A_r, intA, intAsq, E_i, _ = _field_integrals(tr, ti, E0, w)
-    tau = tr - ti
-    g, S = _integrand(intA, intAsq, A_i, A_r, E_i, tau, 1 / tau, Ip, 2 * Ip)
-    return (np.pi / (0.5j * tau)) ** 1.5 * 128 / np.pi**2 * (2 * Ip) ** 2.5 * g, S
-
-
-def _line_numpy(tr, ti, u, E0, w, Ip, S, x):
-    g, S_line = _orbit(tr[:, None], ti[:, None] + (x - 0.5j) * u[:, None], E0[:, None], w, Ip)
-    return g * np.exp(-1j * (S_line - S[:, None]))
-
-
-if njit is not None:
-    _field_integrals_nb = njit(cache=True, error_model="numpy")(_field_integrals)
-
-    @njit(cache=True, error_model="numpy")
-    def _orbit_nb(tr, ti, E0, w, Ip):
-        A_i, A_r, intA, intAsq, E_i, _ = _field_integrals_nb(tr, ti, E0, w)
-        tau = tr - ti
-        g, S = _integrand_nb(intA, intAsq, A_i, A_r, E_i, tau, 1 / tau, Ip, 2 * Ip)
-        return (np.pi / (0.5j * tau)) ** 1.5 * 128 / np.pi**2 * (2 * Ip) ** 2.5 * g, S
-
-    @njit(parallel=True, cache=True, error_model="numpy")
-    def _line_numba(tr, ti, u, E0, w, Ip, S, x):
-        f = np.empty((len(tr), len(x)), np.complex128)
-        for n in prange(len(tr)):
-            for m in range(len(x)):
-                g, S_line = _orbit_nb(tr[n], ti[n] + (x[m] - 0.5j) * u[n], E0[n], w, Ip)
-                f[n, m] = g * np.exp(-1j * (S_line - S[n]))
-        return f
-
-
 _STEP = 0.05
 
 
@@ -133,12 +81,14 @@ def _saddle_phases(K, G, scale, margin):
     z = np.array(_classical_orbits(1.5), dtype=complex)[..., None, None] + 0 * G
     for s in np.linspace(0, 1, 11)[1:]:
         z = np.array(_newton(*z, K_ref, s * G, 1, 1))
+    if np.isnan(z).all():
+        return np.full((2, 2) + K.shape, np.nan + 0j)
 
     def walk(end):
         # going up, steps of at most a quarter of the distance to the cutoff, gap ∝ (K_c − K)^1.5
         up = end > K_ref
         grid, zs, gaps, dz = [K_ref], [z], [np.full(G.shape, np.inf)], 0
-        while grid[-1] != end:
+        while grid[-1] != end and not np.isnan(zs[-1]).all():
             h = _STEP
             if up and len(grid) > 2 and np.isfinite(gaps[-1]).any():
                 h = np.clip(np.nanmin(0.375 * gaps[-1] * (grid[-1] - grid[-2]) / (gaps[-2] - gaps[-1])), 1e-6, h)
@@ -153,14 +103,14 @@ def _saddle_phases(K, G, scale, margin):
             gaps.append(g)
         return np.array(grid), np.concatenate(zs, axis=-1), np.concatenate(gaps, axis=-1)
 
+    found = np.isfinite(K)
     (K_down, z_down, gap_down), (K_up, z_up, gap_up) = (
-        walk(K_ref + sign * max(np.nanmax(sign * (K - K_ref), initial=0), _STEP)) for sign in (-1, 1)
+        walk(K_ref + sign * max(np.max(sign * (K - K_ref), where=found, initial=0), _STEP)) for sign in (-1, 1)
     )
     grid = np.concatenate([K_down[::-1], K_up[1:]])
     z_grid = np.concatenate([z_down[..., ::-1], z_up[..., 1:]], axis=-1)
     gap_grid = np.concatenate([gap_down[..., ::-1], gap_up[..., 1:]], axis=-1)
 
-    found = np.isfinite(K)
     K = np.where(found, K, K_ref)
     above = K >= K_ref
     base = np.where(above, np.searchsorted(grid, K, "right") - 1, np.searchsorted(grid, K))
@@ -174,6 +124,7 @@ def _saddle_phases(K, G, scale, margin):
 
 
 _LINE = np.linspace(-5, 5, 81)
+_CHUNK = 2**16
 
 
 def _valley(f):
@@ -201,7 +152,8 @@ def _burst(tr, ti, Omega, E0, w, Ip):
         u = np.exp(-1j * (np.pi / 4 + np.angle(S_ii) / 2))
         u = np.where(u.real < 0, -u, u) / np.sqrt(np.abs(S_ii))
         S = _action(tr_, ti_, E0_, w, Ip)
-        f = (_line_numba if njit is not None else _line_numpy)(tr_, ti_, u, E0_, w, Ip, S, _LINE)
+        line = _kernels._line_numba if _kernels.njit is not None else _kernels._line_numpy
+        f = line(tr_, ti_, u, E0_, w, Ip, S, _LINE)
         f[~_valley(np.abs(f))] = 0
         F = trapezoid(f, _LINE) * u
         out[:, n : n + chunk] = 1j * F * np.sqrt(2 * np.pi * S_ii / (1j * det)) * np.exp(1j * (Omega_ * tr_ - S)), S
@@ -211,7 +163,8 @@ def _burst(tr, ti, Omega, E0, w, Ip):
 class SaddlePoint(Model):
     """Strong-field approximation by the saddle-point method [1], path by path.
 
-    Within about 20 % of `SFA` on the plateau at 1 µm. NaN below threshold and near the cutoff.
+    Within about 20 % of `SFA` from Ip + Up to the cutoff at 1 µm, worse below. NaN below threshold and near the
+    cutoff.
 
     Parameters
     ----------
@@ -233,60 +186,28 @@ class SaddlePoint(Model):
         self.paths = _check_paths(paths, ("short", "long"))
         self.margin = margin
 
-    def harmonic_dipole(self, I: ArrayLike, q: ArrayLike) -> np.ndarray:
-        """Harmonic dipole d_q [a.u.], the sum of the paths.
-
-        Parameters
-        ----------
-        I : array_like
-            Intensity [W/m²].
-        q : array_like
-            Harmonic orders.
-
-        Returns
-        -------
-        ndarray
-            Complex, shape I.shape + q.shape.
-        """
-        self._below_threshold(q)
-        return self._orbits(I, q).d
-
-    def quantum_paths(self, I: ArrayLike, q: ArrayLike) -> QuantumPaths:
-        """`QuantumOrbit` of each path.
-
-        Parameters
-        ----------
-        I : array_like
-            Intensity [W/m²].
-        q : array_like
-            Harmonic orders.
-
-        Returns
-        -------
-        QuantumPaths
-            Arrays of shape I.shape + q.shape.
-        """
-        self._below_threshold(q)
-        return self._orbits(I, q)
+    def _paths(self, I, q):
+        I, q = _grid(I, q)
+        shape = np.broadcast_shapes(I.shape, q.shape)
+        I, q = I.ravel(), q.ravel()
+        rows = max(1, _CHUNK // max(q.size, 1))
+        parts = [self._orbits(I[n : n + rows], q) for n in range(0, len(I), rows)]
+        out = np.concatenate(parts, axis=2) if parts else np.zeros((4, 2, 0, q.size))
+        d, t_ion, t_rec, S = out.reshape((4, 2) + shape)
+        orbits = {name: QuantumOrbit(d[k], t_ion[k], t_rec[k], S[k]) for k, name in enumerate(("short", "long"))}
+        return QuantumPaths({name: orbits[name] for name in self.paths})
 
     def _orbits(self, I, q):
-        I, q = _grid(I, q)
         w = 2 * np.pi * C_0 * AU_TIME / self.wavelength
         Ip = IP_AU[self.gas]
         E0 = np.sqrt(2 * I.reshape(-1, 1) / (C_0 * EPS_0)) / AU_EFIELD
         Omega = q.reshape(1, -1) * w
         A0 = E0 / w
-        with np.errstate(invalid="ignore", divide="ignore"):
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
             K = np.sqrt(2 * (Omega - Ip)) / A0
             tr, ti = _saddle_phases(K, np.sqrt(2 * Ip) / A0, A0**2 / w, self.margin) / w
         found = np.isfinite(tr) & np.isfinite(ti)
         Omega, E0 = (np.broadcast_to(x, tr.shape)[found] for x in (Omega, E0))
         a, S = np.full((2,) + tr.shape, np.nan + 0j)
         a[found], S[found] = _burst(tr[found], ti[found], Omega, E0, w, Ip)
-        shape = (2,) + np.broadcast_shapes(I.shape, q.shape)
-        d, t_ion, t_rec, S = (x.reshape(shape) for x in (w / np.pi * a, ti * AU_TIME, tr * AU_TIME, S * HBAR))
-        orbits = {
-            "short": QuantumOrbit(d[0], t_ion[0], t_rec[0], S[0]),
-            "long": QuantumOrbit(d[1], t_ion[1], t_rec[1], S[1]),
-        }
-        return QuantumPaths({name: orbits[name] for name in self.paths})
+        return np.array([w / np.pi * a, ti * AU_TIME, tr * AU_TIME, S * HBAR])

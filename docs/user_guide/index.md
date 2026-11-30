@@ -13,7 +13,7 @@ paths.short.d
 | paths | together | short, long | short, long, returns 1 to 3 |
 | units of d | a.u. | a.u. | arbitrary |
 | any field | `dipole(t, E)` | no | no |
-| speed | slowest | 3× faster at 1 µm, 15× at 2 µm | instant |
+| cost | grows as λ⁶ | independent of λ | instant |
 
 Every model also has `ionization_potential`, `photon_energy`, `ponderomotive_energy(I)`, `cutoff_energy(I)`,
 `cutoff_order(I)` and `cutoff_intensity(q)`, in eV and W/m².

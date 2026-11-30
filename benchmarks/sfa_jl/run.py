@@ -24,7 +24,7 @@ import numba
 import numpy as np
 from scipy.constants import c
 
-from hhgsfa import SFA, harmonic, sfa
+from hhgsfa import SFA, _kernels, harmonic
 from hhgsfa.model import AU_EFIELD, AU_TIME
 
 matplotlib.use("Agg")
@@ -56,13 +56,13 @@ def run_julia():
 def ours(t, E, window, backend="numba", threads=THREADS):
     """Dipole of hhgsfa and its run time, with the numba or the numpy kernel."""
     numba.set_num_threads(threads)
-    njit, sfa.njit = sfa.njit, (sfa.njit if backend == "numba" else None)
+    njit, _kernels.njit = _kernels.njit, (_kernels.njit if backend == "numba" else None)
     try:
         start = time.perf_counter()
         D = SFA("Ar", 1030e-9, first_return=window == "first").dipole(t, E)
         return D, time.perf_counter() - start
     finally:
-        sfa.njit = njit
+        _kernels.njit = njit
 
 
 def err(a, b):

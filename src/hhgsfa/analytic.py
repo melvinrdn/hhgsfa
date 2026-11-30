@@ -72,44 +72,8 @@ class Analytic(Model):
         self.paths = _check_paths(paths, PATHS)
         self.weights = dict(weights or {})
         if self.weights:
-            _check_paths(self.weights, PATHS)
+            _check_paths(self.weights, self.paths)
         self.q_eff = q_eff
-
-    def harmonic_dipole(self, I: ArrayLike, q: ArrayLike) -> np.ndarray:
-        """Harmonic dipole d_q [arb. u.], the sum of the paths.
-
-        Parameters
-        ----------
-        I : array_like
-            Intensity [W/m²].
-        q : array_like
-            Harmonic orders.
-
-        Returns
-        -------
-        ndarray
-            Complex, shape I.shape + q.shape.
-        """
-        self._below_threshold(q)
-        return self._paths(I, q).d
-
-    def quantum_paths(self, I: ArrayLike, q: ArrayLike) -> QuantumPaths:
-        """`AnalyticPath` of each path.
-
-        Parameters
-        ----------
-        I : array_like
-            Intensity [W/m²].
-        q : array_like
-            Harmonic orders.
-
-        Returns
-        -------
-        QuantumPaths
-            Arrays of shape I.shape + q.shape.
-        """
-        self._below_threshold(q)
-        return self._paths(I, q)
 
     def cutoff_intensity(self, q: ArrayLike, path: str = "short") -> np.ndarray:
         """Intensity [W/m²] at which q is the cutoff of `path`, NaN below threshold."""

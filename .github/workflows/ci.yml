@@ -33,4 +33,14 @@ jobs:
         with:
           python-version: "3.14"
       - name: Tests
-        run: uv run --group dev --extra numba pytest  # test_numba_matches_numpy covers the numpy path too
+        run: uv run --group dev --extra numba pytest
+
+  test-without-numba:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.14"
+      - name: Tests
+        run: uv run --group dev pytest

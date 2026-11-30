@@ -7,3 +7,4 @@ venv
 docs/_build/
 uv.lock
 .coverage
+env/

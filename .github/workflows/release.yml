@@ -17,5 +17,6 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - name: Tag matches the version in pyproject.toml
         run: test "${GITHUB_REF_NAME}" = "v$(uv version --short)"
+      - run: uv run --group dev --extra numba pytest
       - run: uv build
       - run: uv publish

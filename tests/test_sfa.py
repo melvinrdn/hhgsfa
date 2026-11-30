@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.constants import c, e, epsilon_0, h
 
-from hhgsfa import SFA, Analytic, harmonic, sfa, spectrum
+from hhgsfa import SFA, Analytic, _kernels, harmonic, spectrum
 
 LAM, I0 = 1030e-9, 1.5e18
 EV_PHOTON = h * c / LAM / e
@@ -17,10 +17,6 @@ def pulse(n=None, per_cycle=128, fwhm=15e-15, span=40e-15):
 def sfa_spectrum(I=I0, **kwargs):
     t, p = pulse(**kwargs)
     return spectrum(t, MODEL.dipole(t, np.sqrt(2 * I / (c * epsilon_0)) * p))
-
-
-def harmonics(t, D, q):
-    return np.exp(2j * np.pi * np.outer(q, t) * c / LAM) @ D * (t[1] - t[0])
 
 
 def band(eV, S, lo, hi):
@@ -66,17 +62,17 @@ def test_harmonics_converge(first_return):
     for n in (1500, 3000):
         t, p = pulse(n=n)
         D = SFA("Ar", LAM, first_return=first_return).dipole(t, np.sqrt(2 * 2e17 / (c * epsilon_0)) * p)
-        S.append(harmonics(t, D, q))
+        S.append(harmonic(t, D, q, LAM))
     assert np.abs(S[0] - S[1]).max() < 1e-3 * np.abs(S[1]).max()
 
 
 def test_numba_matches_numpy(monkeypatch):
-    if sfa.njit is None:
+    if _kernels.njit is None:
         pytest.skip("numba not installed")
     t, p = pulse()
     E = np.sqrt(2 * I0 / (c * epsilon_0)) * p
     D_numba = MODEL.dipole(t, E)
-    monkeypatch.setattr(sfa, "njit", None)
+    monkeypatch.setattr(_kernels, "njit", None)
     np.testing.assert_allclose(D_numba, MODEL.dipole(t, E), rtol=1e-9, atol=1e-12 * np.abs(D_numba).max())
 
 
@@ -114,10 +110,30 @@ def test_harmonic_above_nyquist_raises():
         harmonic(t, p, 17, LAM)
 
 
-def test_coarse_grid_warns():
+def test_coarse_grid_warns_at_the_call():
     t, p = pulse(per_cycle=48)
-    with pytest.warns(UserWarning, match="too coarse"):
+    with pytest.warns(UserWarning, match="too coarse") as dipole:
         MODEL.dipole(t, np.sqrt(2 * I0 / (c * epsilon_0)) * p)
+    with pytest.warns(UserWarning, match="too coarse") as harmonic_dipole:
+        SFA("Ar", LAM, points_per_cycle=48).harmonic_dipole(I0, 21)
+    assert {w.filename for w in [*dipole, *harmonic_dipole]} == {__file__}
+
+
+@pytest.mark.parametrize("extra", [-100, 100])
+def test_field_and_grid_of_different_lengths_raise(extra):
+    t, p = pulse()
+    with pytest.raises(ValueError, match="same shape"):
+        MODEL.dipole(t, np.resize(p, len(t) + extra))
+
+
+@pytest.mark.parametrize("options", [{"ramp": 0}, {"flat": 3, "last": 3}, {"last": 1.5}, {"last": 0}])
+def test_invalid_options_raise(options):
+    with pytest.raises(ValueError):
+        SFA("Ar", LAM, **options)
+
+
+def test_harmonic_dipole_beyond_the_default_grid():
+    assert np.isfinite(MODEL.harmonic_dipole(0.5e18, 71))
 
 
 def test_harmonic_dipole_is_steady():

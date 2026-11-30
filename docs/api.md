@@ -7,17 +7,17 @@
    :members: dipole, harmonic_dipole
 
 .. autoclass:: hhgsfa.SaddlePoint
-   :members: harmonic_dipole, quantum_paths
 
 .. autoclass:: hhgsfa.Analytic
-   :members: harmonic_dipole, quantum_paths, cutoff_intensity
+   :members: cutoff_intensity
 ```
 
 ## Shared by every model
 
 ```{eval-rst}
 .. autoclass:: hhgsfa.Model
-   :members: ionization_potential, photon_energy, ponderomotive_energy, cutoff_energy, cutoff_order, cutoff_intensity
+   :members: harmonic_dipole, quantum_paths, ionization_potential, photon_energy, ponderomotive_energy, cutoff_energy,
+      cutoff_order, cutoff_intensity
 ```
 
 ## Results of each path

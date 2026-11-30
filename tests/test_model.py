@@ -53,13 +53,19 @@ def test_unknown_gas(Model):
 
 @pytest.mark.parametrize(("Model", "path"), [(SaddlePoint, "short2"), (Analytic, "medium")])
 def test_unknown_path(Model, path):
-    with pytest.raises(ValueError, match="choose among"):
+    with pytest.raises(ValueError, match="not among"):
         Model("Ar", LAM, paths=("short", path))
 
 
-def test_unknown_weight():
-    with pytest.raises(ValueError, match="choose among"):
-        Analytic("Ar", LAM, weights={"2": 0.5})
+@pytest.mark.parametrize("path", ["2", "long2"])
+def test_weight_of_a_path_not_computed(path):
+    with pytest.raises(ValueError, match="not among"):
+        Analytic("Ar", LAM, weights={path: 0.5})
+
+
+@pytest.mark.parametrize("Model", MODELS)
+def test_no_orders(Model):
+    assert Model("Ar", LAM).harmonic_dipole([1e18, 2e18], []).shape == (2, 0)
 
 
 def test_energies():

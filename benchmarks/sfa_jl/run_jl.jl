@@ -2,7 +2,7 @@
 # (id I0[W/cm²] fwhm[fs] ndt window), saved with its field to out_jl/<id>.npz. Argon, 1030 nm, truncated Gaussian.
 using StrongFieldApproximation, ElectricFields, Unitful, UnitfulAtomic, NPZ
 
-const IP = 0.5792  # argon [Ha], as hhgsfa.sfa.IP_AU
+const IP = 0.5792  # argon [Ha], as hhgsfa.model.IP_AU
 
 function pulse(I0, fwhm)
     @field(F) do

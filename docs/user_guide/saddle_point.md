@@ -1,7 +1,7 @@
 # Saddle point
 
-The SFA by the saddle-point method [1], path by path. Within about 20 % of `SFA` on the plateau at 1 µm. NaN below
-threshold and within `margin` of the cutoff.
+The SFA by the saddle-point method [1], path by path. Within about 20 % of `SFA` from $I_p + U_p$ to the cutoff at
+1 µm, worse below. NaN below threshold and within `margin` of the cutoff.
 
 ```python
 paths = SaddlePoint("Ar", 1030e-9).quantum_paths(I, q)

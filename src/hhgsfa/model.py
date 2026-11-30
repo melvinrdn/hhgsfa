@@ -97,11 +97,44 @@ class Model:
         return np.where(excess > 0, excess / (3.17 * self.ponderomotive_energy(1.0)), np.nan)
 
     def harmonic_dipole(self, I: ArrayLike, q: ArrayLike) -> np.ndarray:
-        """Harmonic dipole d_q at intensity I [W/m²], shape I.shape + q.shape."""
-        raise NotImplementedError
+        """Harmonic dipole d_q, the sum of the paths.
+
+        Parameters
+        ----------
+        I : array_like
+            Intensity [W/m²].
+        q : array_like
+            Harmonic orders.
+
+        Returns
+        -------
+        ndarray
+            Complex, shape I.shape + q.shape.
+        """
+        paths = self._paths(I, q)
+        self._below_threshold(q)
+        return paths.d
 
     def quantum_paths(self, I: ArrayLike, q: ArrayLike) -> QuantumPaths:
-        """Harmonic dipole of each path."""
+        """Harmonic dipole of each path.
+
+        Parameters
+        ----------
+        I : array_like
+            Intensity [W/m²].
+        q : array_like
+            Harmonic orders.
+
+        Returns
+        -------
+        QuantumPaths
+            Arrays of shape I.shape + q.shape.
+        """
+        paths = self._paths(I, q)
+        self._below_threshold(q)
+        return paths
+
+    def _paths(self, I, q):
         raise NotImplementedError(
             f"{type(self).__name__} computes every path at once and cannot separate them, SaddlePoint and Analytic can"
         )
@@ -120,7 +153,7 @@ def _check_paths(paths, allowed):
     paths = (paths,) if isinstance(paths, str) else tuple(paths)
     unknown = [p for p in paths if p not in allowed]
     if unknown or not paths:
-        raise ValueError(f"unknown paths {unknown}, choose among {', '.join(allowed)}" if unknown else "no path given")
+        raise ValueError(f"paths {unknown} not among {', '.join(allowed)}" if unknown else "no path given")
     return paths
 
 

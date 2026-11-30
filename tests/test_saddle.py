@@ -3,7 +3,7 @@ import pytest
 from scipy.constants import c, e, h, hbar
 from scipy.optimize import brentq
 
-from hhgsfa import SFA, Analytic, SaddlePoint, saddle
+from hhgsfa import SFA, Analytic, SaddlePoint, _kernels, saddle
 
 LAM, I0 = 1030e-9, 1.5e18
 
@@ -114,9 +114,22 @@ def test_birth_integral_ends_in_its_valley(monkeypatch):
 
 
 def test_numba_matches_numpy(monkeypatch):
-    if saddle.njit is None:
+    if _kernels.njit is None:
         pytest.skip("numba not installed")
     model, q = SaddlePoint("Ar", LAM), np.linspace(15, 61, 101)
     d_numba = model.harmonic_dipole([1e18, I0], q)
-    monkeypatch.setattr(saddle, "njit", None)
+    monkeypatch.setattr(_kernels, "njit", None)
     np.testing.assert_allclose(model.harmonic_dipole([1e18, I0], q), d_numba, rtol=1e-12)
+
+
+@pytest.mark.filterwarnings("error")
+def test_zero_and_low_intensities():
+    d = SaddlePoint("Ar", LAM).harmonic_dipole([0.0, 1e14, 1e18], 21)
+    assert np.isnan(d[0]) and np.isfinite(d[2])
+
+
+@pytest.mark.parametrize("chunk", [saddle._CHUNK, 50])
+def test_intensities_together_as_apart(chunk, monkeypatch):
+    monkeypatch.setattr(saddle, "_CHUNK", chunk)
+    model, I, q = SaddlePoint("Ar", LAM), np.geomspace(2e17, 3e19, 30), np.arange(15, 61, 2)
+    np.testing.assert_allclose(model.harmonic_dipole(I, q), [model.harmonic_dipole(x, q) for x in I], rtol=1e-9)
