@@ -38,7 +38,8 @@ from hhgsfa import spectrum
 
 wavelength, I0, fwhm = 1030e-9, 1.5e18, 30e-15
 t = np.arange(-3 * fwhm, 3 * fwhm, wavelength / c / 256)  # uniform, 256 points per cycle
-E = np.sqrt(2 * I0 / (c * epsilon_0)) * np.exp(-2 * np.log(2) * (t / fwhm) ** 2) * np.cos(2 * np.pi * c / wavelength * t)
+E0 = np.sqrt(2 * I0 / (c * epsilon_0))  # peak field [V/m]
+E = E0 * np.exp(-2 * np.log(2) * (t / fwhm) ** 2) * np.cos(2 * np.pi * c / wavelength * t)
 D = SFA("Ar", wavelength).dipole(t, E)
 eV, S = spectrum(t, D)
 plt.semilogy(eV, np.abs(S) ** 2)
