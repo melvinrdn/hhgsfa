@@ -3,7 +3,8 @@
 [![CI](https://github.com/melvinrdn/hhgsfa/actions/workflows/ci.yml/badge.svg)](https://github.com/melvinrdn/hhgsfa/actions/workflows/ci.yml)
 [![Docs](https://github.com/melvinrdn/hhgsfa/actions/workflows/docs.yml/badge.svg)](https://melvinrdn.github.io/hhgsfa)
 
-High-order harmonic generation by a single atom, with three models: `SFA`, `SaddlePoint` and `Analytic`.
+High-order harmonic generation in the strong-field approximation, with three models: integration in time (`SFA`),
+saddle points (`SaddlePoint`) and the analytic dipole phase (`Analytic`).
 
 **Documentation:** https://melvinrdn.github.io/hhgsfa
 
@@ -25,7 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from hhgsfa import SFA
 
-model = SFA("Ar", 1030e-9)  # or SaddlePoint, or Analytic: same calls
+model = SFA("Ar", 1030e-9)  # or SaddlePoint, or Analytic
 I = np.linspace(0.8e18, 2.4e18, 200)
 d = model.harmonic_dipole(I, 21)
 plt.semilogy(I, np.abs(d) ** 2)
@@ -47,13 +48,16 @@ Spectrum of a pulse, with `SFA` only:
 from scipy.constants import c, epsilon_0
 from hhgsfa import spectrum
 
-wavelength, I0, fwhm = 1030e-9, 1.5e18, 30e-15
-t = np.arange(-3 * fwhm, 3 * fwhm, wavelength / c / 256)  # uniform, 256 points per cycle
+wavelength, I0, fwhm = 1030e-9, 1.5e18, 100e-15
+t = np.arange(-2.2 * fwhm, 2.2 * fwhm, wavelength / c / 128)  # uniform, 128 points per cycle
 E0 = np.sqrt(2 * I0 / (c * epsilon_0))  # peak field [V/m]
 E = E0 * np.exp(-2 * np.log(2) * (t / fwhm) ** 2) * np.cos(2 * np.pi * c / wavelength * t)
-D = SFA("Ar", wavelength).dipole(t, E)
+model = SFA("Ar", wavelength)
+D = model.dipole(t, E)
 eV, S = spectrum(t, D)
-plt.semilogy(eV, np.abs(S) ** 2)
+q = eV / model.photon_energy
+keep = (q > 9) & (q < 65)
+plt.semilogy(q[keep], np.abs(S[keep]) ** 2)
 ```
 
 Short and long paths:

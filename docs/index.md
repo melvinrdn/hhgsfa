@@ -1,15 +1,18 @@
 # hhgsfa
 
-High-order harmonic generation by a single atom, with three models called the same way.
+High-order harmonic generation in the strong-field approximation, with three models: integration in time (`SFA`),
+saddle points (`SaddlePoint`) and the analytic dipole phase (`Analytic`).
 
-```python
-import numpy as np
-from hhgsfa import SFA, Analytic, SaddlePoint
-
-I = np.linspace(0.8e18, 2.4e18, 200)  # W/m²
-for model in (SFA("Ar", 1030e-9), SaddlePoint("Ar", 1030e-9), Analytic("Ar", 1030e-9)):
-    d = model.harmonic_dipole(I, 21)
+```bash
+pip install hhgsfa
+pip install "hhgsfa[numba]"  # parallel
 ```
+
+- [Quickstart](quickstart.md): a harmonic against intensity, a spectrum, the short and long paths
+- [User guide](user_guide/index.md): each model in detail
+- [Benchmark](benchmark.md): against StrongFieldApproximation.jl
+- [API reference](api.md)
+- [Development](development.md)
 
 ```{toctree}
 :maxdepth: 2

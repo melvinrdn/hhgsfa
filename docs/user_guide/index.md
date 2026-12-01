@@ -1,11 +1,7 @@
 # User guide
 
-```python
-model = SaddlePoint("Ar", 1030e-9)  # or SFA, or Analytic
-d = model.harmonic_dipole(I, q)  # shape I.shape + q.shape
-paths = model.quantum_paths(I, q)  # SaddlePoint and Analytic
-paths.short.d
-```
+`harmonic_dipole(I, q)` returns an array of shape `I.shape + q.shape`. `quantum_paths(I, q)` returns each path
+separately (`paths.short.d`, `paths.long.d`), for `SaddlePoint` and `Analytic`.
 
 | | `SFA` | `SaddlePoint` | `Analytic` |
 |---|---|---|---|

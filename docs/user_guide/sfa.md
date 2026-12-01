@@ -2,13 +2,9 @@
 
 Strong-field approximation [1], integrated in time.
 
-```python
-sfa = SFA("Ar", 1030e-9)
-D = sfa.dipole(t, E)  # any field
-eV, S = spectrum(t, D)
-H = harmonic(t, D, q, 1030e-9)
-d = sfa.harmonic_dipole(I, q)  # constant field
-```
+- `dipole(t, E)` gives $D(t)$ for any field on a uniform grid. `spectrum(t, D)` gives its spectrum by FFT, and
+  `harmonic(t, D, q, wavelength)` its value exactly at $q\omega$.
+- `harmonic_dipole(I, q)` gives $d_q$ in a constant field.
 
 $$
 D(t) = 2\,\mathrm{Re}\left\{ i \int_0^{\infty} \mathrm{d}\tau
