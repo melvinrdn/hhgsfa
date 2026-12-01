@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use hhgsfa in your work, please cite it as below."
-title: "hhgsfa: strong-field approximation and analytic dipole phase for high-order harmonic generation"
+title: "hhgsfa: high-order harmonic generation in the strong-field approximation"
 authors:
   - family-names: Redon
     given-names: Melvin

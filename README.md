@@ -14,18 +14,54 @@ pip install hhgsfa
 pip install "hhgsfa[numba]"  # parallel
 ```
 
-## Example
+## Examples
+
+SI units, intensities in W/m² (`1.5e18` is 1.5 × 10¹⁴ W/cm²). Dipoles are complex: plot `np.abs(d) ** 2` or `np.angle(d)`.
+
+One harmonic against intensity:
 
 ```python
+import matplotlib.pyplot as plt
 import numpy as np
-from hhgsfa import SFA, Analytic, SaddlePoint
+from hhgsfa import SFA
 
-I = np.linspace(0.8e18, 2.4e18, 200)  # W/m²
-q = np.arange(15, 41, 2)
+model = SFA("Ar", 1030e-9)  # or SaddlePoint, or Analytic: same calls
+I = np.linspace(0.8e18, 2.4e18, 200)
+d = model.harmonic_dipole(I, 21)
+plt.semilogy(I, np.abs(d) ** 2)
+```
 
-d = SFA("Ar", 1030e-9).harmonic_dipole(I, q)  # same call for SaddlePoint and Analytic
-paths = SaddlePoint("Ar", 1030e-9).quantum_paths(I, q)
-paths.long.d, paths.long.t_rec
+Harmonic spectrum at one intensity:
+
+```python
+q = np.arange(11, 60, 2)
+d = model.harmonic_dipole(1.5e18, q)
+plt.semilogy(q, np.abs(d) ** 2, "o")
+```
+
+`model.harmonic_dipole(I, q)` gives both at once, with shape `(len(I), len(q))`: row `i` is the spectrum at `I[i]`.
+
+Spectrum of a pulse, with `SFA` only:
+
+```python
+from scipy.constants import c, epsilon_0
+from hhgsfa import spectrum
+
+wavelength, I0, fwhm = 1030e-9, 1.5e18, 30e-15
+t = np.arange(-3 * fwhm, 3 * fwhm, wavelength / c / 256)  # uniform, 256 points per cycle
+E = np.sqrt(2 * I0 / (c * epsilon_0)) * np.exp(-2 * np.log(2) * (t / fwhm) ** 2) * np.cos(2 * np.pi * c / wavelength * t)
+D = SFA("Ar", wavelength).dipole(t, E)
+eV, S = spectrum(t, D)
+plt.semilogy(eV, np.abs(S) ** 2)
+```
+
+Short and long paths:
+
+```python
+from hhgsfa import SaddlePoint
+
+paths = SaddlePoint("Ar", 1030e-9).quantum_paths(I, 21)
+plt.semilogy(I, np.abs(paths.short.d) ** 2, I, np.abs(paths.long.d) ** 2)
 ```
 
 ## Citation
@@ -34,7 +70,7 @@ paths.long.d, paths.long.t_rec
 ```bibtex
 @software{hhgsfa,
   author  = {Redon, Melvin},
-  title   = {hhgsfa: strong-field approximation and analytic dipole phase for high-order harmonic generation},
+  title   = {hhgsfa: high-order harmonic generation in the strong-field approximation},
   year    = {2026},
   version = {0.1.0},
   url     = {https://github.com/melvinrdn/hhgsfa},
