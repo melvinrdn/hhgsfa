@@ -76,6 +76,14 @@ def test_numba_matches_numpy(monkeypatch):
     np.testing.assert_allclose(D_numba, MODEL.dipole(t, E), rtol=1e-9, atol=1e-12 * np.abs(D_numba).max())
 
 
+def test_harmonic_dipole_numba_matches_numpy(monkeypatch):
+    if _kernels.njit is None:
+        pytest.skip("numba not installed")
+    d_numba = MODEL.harmonic_dipole(I0, [17, 21, 31])
+    monkeypatch.setattr(_kernels, "njit", None)
+    np.testing.assert_allclose(MODEL.harmonic_dipole(I0, [17, 21, 31]), d_numba, rtol=1e-9)
+
+
 def test_harmonic_of_a_harmonic_wave():
     t, sigma = np.linspace(-200e-15, 200e-15, 40001), 20e-15
     D = np.exp(-((t / sigma) ** 2)) * np.cos(2 * np.pi * 17 * c / LAM * t)

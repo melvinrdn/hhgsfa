@@ -70,7 +70,8 @@ class SFA(Model):
         """
         return self._dipole(t, E)
 
-    def _dipole(self, t, E):
+    def _dipole(self, t, E, start=0):
+        # D is computed from index start on, and left at zero before.
         if np.shape(E) != np.shape(t):
             raise ValueError("t and E must have the same shape")
         if not np.allclose(np.diff(t), t[1] - t[0], rtol=1e-6, atol=0):
@@ -102,7 +103,7 @@ class SFA(Model):
 
         D = np.zeros(len(t))
         kernel = _kernels._dipole_numba if _kernels.njit is not None else _kernels._dipole_numpy
-        kernel(A, intA, intAsq, E_au, tau, 1 / tau, weight, Ip, kappa2, D)
+        kernel(A, intA, intAsq, E_au, tau, 1 / tau, weight, Ip, kappa2, D, start)
         return D
 
     def harmonic_dipole(self, I: ArrayLike, q: ArrayLike) -> np.ndarray:
@@ -129,8 +130,8 @@ class SFA(Model):
             n = self.points_per_cycle or max(128, 2 * int(np.ceil(2 * top)))
             t = np.arange(round((self.ramp + self.flat) * n)) * (T0 / n)
             envelope = np.sin(np.pi / 2 * np.clip(t / (self.ramp * T0), 0, 1)) ** 2
-            D = self._dipole(t, np.sqrt(2 * intensity / (C_0 * EPS_0)) * envelope * np.cos(omega0 * t))
             w = slice(len(t) - self.last * n, None)
+            D = self._dipole(t, np.sqrt(2 * intensity / (C_0 * EPS_0)) * envelope * np.cos(omega0 * t), w.start)
             d[k] = harmonic(t[w], D[w], q, self.wavelength) * np.sqrt(2 * np.pi) / (self.last * T0)
         return d
 

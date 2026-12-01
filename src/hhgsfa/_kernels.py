@@ -16,10 +16,10 @@ def _integrand(dintA, dintAsq, A_birth, A_emit, E_birth, tau, inv_tau, Ip, kappa
     return a * b / (x * x * x) * E_birth, S
 
 
-def _dipole_numpy(A, intA, intAsq, E, tau, inv_tau, weight, Ip, kappa2, D):
+def _dipole_numpy(A, intA, intAsq, E, tau, inv_tau, weight, Ip, kappa2, D, start):
     k = np.arange(1, len(tau) + 1)
     chunk = max(1, 2**20 // len(tau))
-    for i0 in range(0, len(A), chunk):
+    for i0 in range(start, len(A), chunk):
         i = np.arange(i0, min(i0 + chunk, len(A)))[:, None]
         j = i - k
         born = j >= 0
@@ -58,8 +58,8 @@ if njit is not None:
     _field_integrals_nb = njit(cache=True, error_model="numpy")(_field_integrals)
 
     @njit(parallel=True, cache=True)
-    def _dipole_numba(A, intA, intAsq, E, tau, inv_tau, weight, Ip, kappa2, D):
-        for i in prange(len(A)):
+    def _dipole_numba(A, intA, intAsq, E, tau, inv_tau, weight, Ip, kappa2, D, start):
+        for i in prange(start, len(A)):
             acc = 0.0
             for k in range(min(len(tau), i)):
                 j = i - k - 1
